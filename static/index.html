@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Tutor</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+  #log { border: 1px solid #bbb; height: 55vh; overflow-y: auto; padding: .75rem; }
+  #log div { margin-bottom: .75rem; white-space: pre-wrap; }
+  .you { font-weight: 600; }
+  img { display: block; max-width: 100%; max-height: 280px; margin-top: .5rem; }
+  #row { display: flex; gap: .5rem; margin-top: .75rem; }
+  #q { flex: 1; }
+</style>
+</head>
+<body>
+<h1>AI Tutor</h1>
+<input type="file" id="file" accept=".pdf"> <button id="up">Upload</button>
+<p id="status">Upload a chapter PDF to start.</p>
+<div id="log"></div>
+<div id="row">
+  <input id="q" maxlength="500" placeholder="Ask about the chapter" disabled>
+  <button id="send" disabled>Send</button>
+</div>
+<script>
+let topic = null;
+const $ = (id) => document.getElementById(id);
+
+function add(text, cls) {
+  const div = document.createElement("div");
+  div.textContent = text;  // textContent is safe against XSS
+  div.className = cls || "";
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+  return div;
+}
+
+async function call(url, options) {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    let message = data.detail || "Server error " + response.status;
+    if (Array.isArray(message)) message = message[0].msg;
+    throw new Error(message);
+  }
+  return data;
+}
+
+$("up").onclick = async () => {
+  const file = $("file").files[0];
+  if (!file) { $("status").textContent = "Choose a PDF first."; return; }
+  const form = new FormData();
+  form.append("file", file);
+  $("up").disabled = true;
+  $("status").textContent = "Processing, this can take a minute...";
+  try {
+    const data = await call("/upload", { method: "POST", body: form });
+    topic = data.topicId;
+    $("log").textContent = "";
+    $("status").textContent = `Ready: ${data.pages} pages, ${data.chunks} chunks`;
+    $("q").disabled = false;
+    $("send").disabled = false;
+  } catch (error) {
+    $("status").textContent = error.message;
+  }
+  $("up").disabled = false;
+};
+
+async function send() {
+  const question = $("q").value.trim();
+  if (!question || $("send").disabled) return;
+  $("q").value = "";
+  $("send").disabled = true;
+  add(question, "you");
+  const reply = add("Thinking...");
+  try {
+    const data = await call("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topicId: topic, question: question })
+    });
+    reply.textContent = data.answer;
+    if (data.image) {
+      const img = document.createElement("img");
+      img.src = data.image.url;
+      img.alt = data.image.title;
+      reply.appendChild(img);
+    }
+  } catch (error) {
+    reply.textContent = "Error: " + error.message;
+  }
+  $("send").disabled = false;
+}
+
+$("send").onclick = send;
+$("q").onkeydown = (e) => { if (e.key === "Enter") send(); };
+</script>
+</body>
+</html>

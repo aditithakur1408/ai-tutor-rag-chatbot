@@ -78,7 +78,7 @@ def terms(text):
     return {synonyms.get(word, word) for word in words}
 
 
-def retrieve(docs, query, folder=None, file_name=None):
+def retrieve(docs, query, folder=None, file_name=None, *, local=False):
     rows = [dict(doc_id=key, file_name=d["file_name"], source=d["source"], **row)
             for key, d in docs.items()
             if (folder is None or folder == d["folder"])
@@ -88,7 +88,7 @@ def retrieve(docs, query, folder=None, file_name=None):
         return []
     vectors = np.asarray([r.pop("embedding") for r in rows], dtype="float32")
     q = llm.embed([query], is_query=True)
-    if os.getenv("SEARCH_BACKEND", "faiss") == "numpy":
+    if local or os.getenv("SEARCH_BACKEND", "faiss") == "numpy":
         scores = vectors @ q[0]
     else:
         import faiss

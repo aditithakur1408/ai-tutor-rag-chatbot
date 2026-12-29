@@ -120,3 +120,16 @@ Run `python -m scripts.eval Sound.pdf` and record real results here.
 
 ### Limitations
 No OCR, no follow-up memory, English only. The injection filter is a simple pattern and can be bypassed.
+
+## Select individual Google Drive files
+
+There are two independent options. After a service account sync, choose **Select synced files** to filter by name or folder and select documents. Both /ask and /quiz check the requested document IDs. Removed IDs fail instead of silently expanding the search.
+
+For a personal account, enable Google Picker API and Google Drive API in one Google Cloud project. Configure the OAuth consent screen, add your account as a test user if needed, and create a Web application client. Register the exact JavaScript origin you use, such as http://localhost:8000. Create a browser key restricted to the Picker API and your site's HTTP referrer. Set these environment variables in the shell that starts FastAPI.
+
+    export GOOGLE_PICKER_CLIENT_ID="YOUR_WEB_CLIENT_ID.apps.googleusercontent.com"
+    export GOOGLE_PICKER_PROJECT_NUMBER="YOUR_NUMERIC_PROJECT_NUMBER"
+    export GOOGLE_PICKER_BROWSER_KEY="YOUR_RESTRICTED_BROWSER_KEY"
+    .venv/bin/python -m uvicorn app.main:app --reload
+
+The configuration endpoint exposes these three browser values. Never supply a client secret or service account key here. Choose Google Drive → Choose files from Drive. The browser requests drive.file access, exports Google Docs to text and sends selected content to the local server. Up to ten files per selection, 20 MiB each. These copies use NumPy search in a single-worker memory cache. They expire after two hours, eight newer selections, or a server restart. Expired entries are pruned on access. Reselect edited files to refresh them. Chats can still contain previous responses until cleared.

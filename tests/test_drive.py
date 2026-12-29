@@ -79,3 +79,39 @@ def test_citation_validation(monkeypatch):
     assert answer(rows, "Refund?") == {"answer": "14 days", "sources": ["policy"]}
     monkeypatch.setattr(llm, "chat", lambda *a, **kw: '{"answer":"30 days","citations":[2]}')
     assert answer(rows, "Refund?") == REFUSAL
+
+
+def test_status_without_drive(monkeypatch):
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    monkeypatch.delenv("DRIVE_FOLDER_ID", raising=False)
+    with TestClient(app) as api:
+        data = api.get("/drive-status").json()
+    assert not data["ready"] and data["indexed"] == 0
+    assert any("DRIVE_FOLDER_ID" in step for step in data["steps"])
+    assert any("GOOGLE_APPLICATION_CREDENTIALS" in step for step in data["steps"])
+
+
+def test_indexed_selection(client):
+    api, source = client
+    api.post("/sync-drive").raise_for_status()
+    files = api.get("/drive-files").json()
+    assert files[0] == {"id": "a", "name": "refund.txt", "folder": "Policies"}
+    assert api.post("/ask", json={"query": "Refund", "doc_ids": ["b"]}).json() == REFUSAL
+    assert api.post("/ask", json={"query": "Refund", "doc_ids": ["missing"]}).status_code == 409
+    assert api.post("/ask", json={"query": "Refund", "doc_ids": []}).status_code == 422
+
+
+def test_browser_import(client):
+    api, source = client
+    data = {"metadata": '[{"id":"one","name":"Returns"},{"id":"two","name":"Memo"}]'}
+    response = api.post("/drive-selection", data=data, files=[
+        ("files", ("Returns", b"Customers may request a refund within fourteen days of delivery. Products must remain unopened in their original packaging.", TEXT)),
+        ("files", ("Memo", b"Employees should submit their travel expenses within seven working days.", TEXT))])
+    assert response.json()["indexed"] == 2
+    scope = {"selection": response.json()["selection"], "doc_ids": ["one"]}
+    assert api.post("/ask", json={**scope, "query": "Refund"}).json()["sources"] == ["Returns"]
+    assert api.post("/ask", json={**scope, "query": "Travel expenses"}).json() == REFUSAL
+    quiz = api.post("/quiz", json={**scope, "drive": True}).json()["questions"]
+    assert quiz and all(q["ref"].startswith("Returns") for q in quiz)
+    assert api.post("/ask", json={"selection": "0"*48, "query": "refund"}).status_code == 410
+    source.files.assert_not_called()

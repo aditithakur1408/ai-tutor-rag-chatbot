@@ -117,7 +117,7 @@ async function sync(){
  $('modal').close();lock(true);status('Syncing Google Drive…');
  try{
   const data=await call('/sync-drive');
-  if(data.indexed)setSource({name:'Google Drive',drive:true});
+  if(data.indexed)await chooseIndexed();
   status(data.indexed+' documents indexed · '+data.skipped.length+' skipped');
  }catch(e){status(e.message)}finally{lock(false)}
 }
@@ -132,7 +132,7 @@ async function send(e){
  const reply={text:'Looking through your sources…'};
  current.messages.push({you:true,text:question},reply);render();
  try{
-  const data=await (source.drive?call('/ask',{query:question}):call('/chat',{topicId:source.id,question}));
+  const data=await (source.drive?call('/ask',{query:question,...driveScope(source)}):call('/chat',{topicId:source.id,question}));
   reply.text=data.answer;reply.image=data.image;
   reply.refs=[...new Set((data.sources||[]).map(s=>typeof s==='string'?s:source.name+' · p. '+s.pages))];
  }catch(e){reply.text=e.message;$('q').value||=question;resize()}
@@ -158,19 +158,48 @@ $('search').onclick=()=>{
 document.addEventListener('keydown',e=>{
  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!busy)$('search').click()}
 });
-$('drive').onclick=()=>{
+$('drive').onclick=async()=>{
  const box=modal('Google Drive');
- element(box,'p','Ask about files in your configured Drive folder. Sync after adding, editing or removing files.');
- button(box,'Use indexed files',()=>{$('modal').close();status();setSource({drive:true,name:'Google Drive'})},'drive');
- button(box,'Sync Google Drive',sync,'drive','primary');
+ const personal=element(box,'section','','drivePanel');
+ element(personal,'strong','Select from Google Drive');
+ personalDrive(personal);
+ const link=element(box,'a','Open Google Drive ↗','driveLink');
+ link.href='https://drive.google.com/drive/my-drive';
+ link.target='_blank';
+ link.rel='noopener noreferrer';
+ link.insertAdjacentHTML('afterbegin',icon('drive'));
+ element(box,'p','Opens your Drive in a new tab. For a single file, download a PDF there and add it here.');
+ button(box,'Add PDF from this device',()=>{$('modal').close();$('up').click()},'clip');
+ const panel=element(box,'section','','drivePanel');
+ element(panel,'strong','Folder sync');
+ const note=element(panel,'p','Checking server setup…');
+ try{
+  const res=await fetch('/drive-status',{cache:'no-store'});
+  if(!res.ok)throw Error();
+  const info=await res.json();
+  if(!info.ready){
+   note.textContent='Setup needed. Sync reads a folder shared with a service account. It does not open a file picker.';
+   const details=element(panel,'details','');
+   element(details,'summary','Show setup steps');
+   const list=element(details,'ol','');
+   for(const step of [...info.steps,'Enable the Drive API, share the folder with the service account as Viewer, then restart the server.'])element(list,'li',step);
+   return;
+  }
+  note.textContent='Sync checks your configured folder in the background. '+info.indexed+' documents indexed.';
+  if(info.indexed)button(panel,'Select synced files',chooseIndexed,'folder','primary');
+  if(info.indexed)button(panel,'Use all indexed files',()=>{$('modal').close();status();setSource({drive:true,name:'Google Drive'})},'drive');
+  button(panel,'Sync Google Drive',sync,'drive','primary');
+ }catch{
+  note.textContent='Could not check folder sync. Restart the updated AI Tutor server and try again.';
+ }
 };
 $('library').onclick=()=>{
  const box=modal('My sources'),seen=new Set();
  for(const c of chats){
-  const s=c.source;if(!s||s.drive||seen.has(s.id))continue;
-  seen.add(s.id);button(box,s.name,()=>{$('modal').close();status();setSource(s)},'file');
+  const s=c.source;if(!s||seen.has(s.selection||s.id||s.docIds?.join(',')||'drive'))continue;
+  seen.add(s.selection||s.id||s.docIds?.join(',')||'drive');button(box,s.name,()=>{$('modal').close();status();setSource(s)},s.drive?'drive':'file');
  }
- if(!seen.size)element(box,'p','PDFs you add in this tab will appear here.');
+ if(!seen.size)element(box,'p','Your sources will appear here.');
  button(box,'Add PDF',()=>{$('modal').close();$('up').click()},'clip');
  button(box,'Google Drive',()=>$('drive').click(),'drive');
 };

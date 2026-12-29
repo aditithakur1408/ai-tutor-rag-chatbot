@@ -6,11 +6,13 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
-from app.api.drive import router
+from app.api.drive import router, documents
+from app.api import selections
 from app import chunker, config, extract, images, rag, store
 
 app = FastAPI(title="AI Tutor")
 app.include_router(router)
+app.include_router(selections.router)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 IMAGES = images.load_images()
 
@@ -90,24 +92,19 @@ def list_images(topic_id: str):
     return [{**i, "url": "/static/images/" + i["filename"]} for i in IMAGES]
 
 
-class QuizRequest(BaseModel):
+class QuizRequest(selections.Scope):
     topicId: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
     drive: bool = False
 
 
 @app.post("/quiz")
 def quiz(body: QuizRequest):
-    from app.api.drive import connect, load
     from app.processing.quiz import make_quiz
 
     if bool(body.topicId) == body.drive:
         raise HTTPException(422, "Choose a single source.")
     if body.drive:
-        drive = connect()
-        drive.session.close()
-        docs = load(drive.identity)
-        if not docs:
-            raise HTTPException(409, "Sync Google Drive before starting a quiz.")
+        docs = documents(body)
         passages = ((row["chunk_text"], doc["file_name"] + " · p. " + str(row["page"]))
                     for doc in docs.values() for row in doc["rows"])
     else:

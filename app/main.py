@@ -6,9 +6,11 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
+from app.api.drive import router
 from app import chunker, config, extract, images, rag, store
 
 app = FastAPI(title="AI Tutor")
+app.include_router(router)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 IMAGES = images.load_images()
 

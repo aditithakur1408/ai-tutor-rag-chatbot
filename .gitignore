@@ -5,3 +5,10 @@ data/*/
 __pycache__/
 *.py[cod]
 .DS_Store
+
+.env.*
+credentials*.json
+*service-account*.json
+secrets/
+.pytest_cache/
+.venv312/

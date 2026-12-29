@@ -44,7 +44,7 @@ def embed(texts, is_query=False):
     lengths[lengths == 0] = 1
     return matrix / lengths
 
-def chat(system, user):
+def chat(system, user, json_mode=False):
     if config.FAKE_MODELS:
         return "[fake answer] " + user[:300]
     body = {
@@ -56,6 +56,8 @@ def chat(system, user):
             {"role": "user", "content": user},
         ],
     }
+    if json_mode:
+        body["format"] = "json"
     response = httpx.post(config.OLLAMA_URL + "/api/chat", json=body, timeout=180)
     response.raise_for_status()
     return response.json()["message"]["content"].strip()

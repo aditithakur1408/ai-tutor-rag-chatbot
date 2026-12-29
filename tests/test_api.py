@@ -44,3 +44,15 @@ def test_errors():
     r = client.post("/chat", json={"topicId": "abc", "question": "hi there"})
     assert r.status_code == 404
     assert client.get("/images/a-b").status_code == 400
+
+
+def test_quiz():
+    topic = upload(make_pdf()).json()["topicId"]
+    questions = client.post("/quiz", json={"topicId": topic}).json()["questions"]
+    assert 1 <= len(questions) <= 5
+    for q in questions:
+        assert len(set(q["options"])) == 3
+        assert q["answer"] in q["options"]
+        assert q["prompt"].replace("____", q["answer"]).lower() == q["explanation"].lower()
+    assert client.post("/quiz", json={}).status_code == 422
+    assert client.post("/quiz", json={"drive": True, "topicId": topic}).status_code == 422

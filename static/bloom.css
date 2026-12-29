@@ -1,0 +1,35 @@
+#modal.bloom{width:min(510px,94vw);max-height:92dvh;padding:24px;border-radius:24px}
+.bloom #content{margin-top:12px}
+.bloom h3{font:normal 23px/1.32 Georgia,serif;letter-spacing:-.4px;margin:16px 0;overflow-wrap:anywhere}
+.bloom small{display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.banner,.patch,.prize{display:flex;align-items:center;justify-content:center;gap:20px;padding:10px 20px;background:linear-gradient(125deg,#e1ecd5,#f8efd7);border-radius:16px;color:#35422d;margin-bottom:12px}
+.banner div{min-width:0}
+.banner>div{flex:1}
+.banner strong{display:block;font-weight:600;margin-bottom:2px}
+.banner span{font-size:13px}
+.banner svg{width:84px;height:90px}
+.track{display:flex;gap:4px;margin-top:10px}
+.track i{height:6px;flex:1;border-radius:6px;background:#36463120}
+.track .filled{background:#568341}
+.answers{display:grid;gap:8px}
+.option{border:1px solid var(--line);text-align:left;gap:12px;padding:9px 12px}
+.option span{white-space:normal;overflow-wrap:anywhere}
+.option b{display:grid;place-items:center;border-radius:8px;background:var(--side);color:var(--muted);font-size:12px;width:25px;height:25px;flex:none}
+.option:disabled{opacity:1;cursor:default}
+.option.correct{background:#e0f1d9;border-color:#93b982;color:#244428}
+.option.wrong{background:#ffe7db;border-color:#e4a48b;color:#85351e}
+.option.correct:after{content:'✓';margin-left:auto}
+.option.wrong:after{content:'×';margin-left:auto}
+.feedback{margin-top:14px;overflow-wrap:anywhere}
+.feedback strong{display:block;margin-bottom:3px}
+.feedback small{margin-top:4px}
+.bloom .primary,.again{width:100%;justify-content:center}
+.again{margin-top:6px}
+.patch,.prize{gap:4px;padding:15px 5px}
+.patch svg{width:min(16%,75px);height:auto}
+.patch svg:only-child{width:95px}
+.prize svg{height:165px;width:155px}
+@media(prefers-reduced-motion:no-preference){
+ .prize svg,.banner svg{transform-origin:bottom;animation:bloom .42s ease-out}
+ @keyframes bloom{0%{transform:scale(.78) rotate(-7deg)}65%{transform:scale(1.06) rotate(3deg)}}
+}

@@ -88,3 +88,32 @@ def chat(body: ChatRequest):
 def list_images(topic_id: str):
     load_topic(topic_id)
     return [{**i, "url": "/static/images/" + i["filename"]} for i in IMAGES]
+
+
+class QuizRequest(BaseModel):
+    topicId: str | None = Field(default=None, pattern=r"^[a-f0-9]{12}$")
+    drive: bool = False
+
+
+@app.post("/quiz")
+def quiz(body: QuizRequest):
+    from app.api.drive import connect, load
+    from app.processing.quiz import make_quiz
+
+    if bool(body.topicId) == body.drive:
+        raise HTTPException(422, "Choose a single source.")
+    if body.drive:
+        drive = connect()
+        drive.session.close()
+        docs = load(drive.identity)
+        if not docs:
+            raise HTTPException(409, "Sync Google Drive before starting a quiz.")
+        passages = ((row["chunk_text"], doc["file_name"] + " · p. " + str(row["page"]))
+                    for doc in docs.values() for row in doc["rows"])
+    else:
+        chunks, _ = load_topic(body.topicId)
+        passages = ((chunk["text"], "Pages " + ", ".join(map(str, chunk["pages"]))) for chunk in chunks)
+    questions = make_quiz(passages)
+    if not questions:
+        raise HTTPException(422, "Try a longer English passage with complete sentences.")
+    return {"questions": questions}

@@ -1,5 +1,9 @@
 # AI Tutor | Google Drive Q&A
 
+[Watch the AI Tutor demo (MP4, 53 seconds)](https://raw.githubusercontent.com/aditithakur1408/ai-tutor-rag-chatbot/main/AI-Tutor-Walkthrough.mp4)
+
+The walkthrough shows the local multi-file version using sample documents, page references, passage search and Bloom Quiz.
+
 A single-user FastAPI service for searching a shared Drive folder. The original PDF tutor stays available at `/`. Use `/docs` for Drive sync and questions.
 
 ## Local setup

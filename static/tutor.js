@@ -58,6 +58,13 @@ function switchTo(c){
  current.draft=$('q').value;current=c;
  $('modal').close();status();$('q').value=c.draft||'';resize();render();
 }
+function renderPassages(el,passages){
+ for(const [i,p] of passages.entries()){
+  const details=element(el,'details','');
+  element(details,'summary',p.file_name+' · p. '+p.page);
+  element(details,'p',p.chunk_text);details.open=i===0;
+ }
+}
 function render(){
  const chatting=current.messages.length>0;
  document.body.classList.toggle('chat',chatting);
@@ -72,6 +79,7 @@ function render(){
   if(!m.you)element(el,'strong','AI Tutor').insertAdjacentHTML('afterbegin','<span class="mark"></span>');
   el.append(document.createTextNode(m.text));
   if(m.image){const img=element(el,'img','');img.alt=m.image.title;img.src=m.image.url}
+  if(m.passages?.length)renderPassages(el,m.passages);
   if(m.refs?.length){
    element(el,'small','Sources · '+m.refs.join('  ·  '));
   }
@@ -80,7 +88,7 @@ function render(){
 }
 function lock(value){
  busy=value;
- for(const id of ['send','up','drive','new','remove','library','search','settings'])$(id).disabled=value;
+ for(const id of ['source','send','up','drive','new','remove','library','search','settings'])$(id).disabled=value;
  $('restart').disabled=value;
 }
 async function call(url,body){
@@ -96,21 +104,6 @@ function setSource(source){
  if(current.messages.length){const draft=$('q').value;current=fresh();current.draft=draft}
  current.source=source;save();render();$('q').focus();
 }
-async function upload(file){
- if(!file||busy)return;
- if(!file.name.toLowerCase().endsWith('.pdf'))return status('Choose a PDF file.');
- const form=new FormData();form.append('file',file);
- lock(true);status('Reading your PDF…');
- try{
-  const data=await call('/upload',form);
-  setSource({name:file.name,id:data.topicId});
-  status();
- }catch(e){status(e.message)}finally{lock(false)}
-}
-$('file').onchange=()=>{upload($('file').files[0]);$('file').value=''};
-$('up').onclick=()=>$('file').click();
-document.ondragover=e=>e.preventDefault();
-document.ondrop=e=>{e.preventDefault();if(!$('modal').open)upload(e.dataTransfer.files[0])};
 $('remove').onclick=()=>{setSource(null);status()};
 $('restart').onclick=$('new').onclick=()=>switchTo(fresh());
 async function sync(){
@@ -126,14 +119,14 @@ async function send(e){
  const question=$('q').value.trim();
  if(!question||busy){$('q').focus();return}
  const source=current.source;
- if(!source)return status('Add a PDF or select Google Drive first. Your question will stay here.');
+ if(!source){useSample();return send(e)}
  status();lock(true);$('q').value='';resize();current.draft='';
  current.title ||= question;
  const reply={text:'Looking through your sources…'};
  current.messages.push({you:true,text:question},reply);render();
  try{
-  const data=await (source.drive?call('/ask',{query:question,...driveScope(source)}):call('/chat',{topicId:source.id,question}));
-  reply.text=data.answer;reply.image=data.image;
+  const data=await (source.local?libraryAnswer(source,question):source.drive?call('/ask',{query:question,include_passages:true,...driveScope(source)}):call('/chat',{topicId:source.id,question}));
+  reply.passages=data.passages;reply.text=data.answer;reply.image=data.image;
   reply.refs=[...new Set((data.sources||[]).map(s=>typeof s==='string'?s:source.name+' · p. '+s.pages))];
  }catch(e){reply.text=e.message;$('q').value||=question;resize()}
  finally{lock(false);save();render()}
@@ -169,7 +162,7 @@ $('drive').onclick=async()=>{
  link.rel='noopener noreferrer';
  link.insertAdjacentHTML('afterbegin',icon('drive'));
  element(box,'p','Opens your Drive in a new tab. For a single file, download a PDF there and add it here.');
- button(box,'Add PDF from this device',()=>{$('modal').close();$('up').click()},'clip');
+ button(box,'Add files from this device',()=>{$('modal').close();$('up').click()},'clip');
  const panel=element(box,'section','','drivePanel');
  element(panel,'strong','Folder sync');
  const note=element(panel,'p','Checking server setup…');
@@ -193,16 +186,6 @@ $('drive').onclick=async()=>{
   note.textContent='Could not check folder sync. Restart the updated AI Tutor server and try again.';
  }
 };
-$('library').onclick=()=>{
- const box=modal('My sources'),seen=new Set();
- for(const c of chats){
-  const s=c.source;if(!s||seen.has(s.selection||s.id||s.docIds?.join(',')||'drive'))continue;
-  seen.add(s.selection||s.id||s.docIds?.join(',')||'drive');button(box,s.name,()=>{$('modal').close();status();setSource(s)},s.drive?'drive':'file');
- }
- if(!seen.size)element(box,'p','Your sources will appear here.');
- button(box,'Add PDF',()=>{$('modal').close();$('up').click()},'clip');
- button(box,'Google Drive',()=>$('drive').click(),'drive');
-};
 $('settings').onclick=()=>{
  const box=modal('Settings');
  element(box,'p','Choose your paper color');
@@ -212,13 +195,13 @@ $('settings').onclick=()=>{
  element(box,'p','This tab remembers up to 30 recent chats and sources. Clearing history leaves your indexed files on the server.');
  button(box,'Clear tab history',()=>{
   const confirmBox=modal('Clear chat history?');
-  element(confirmBox,'p','This deletes all chats and source shortcuts in this tab.');
+  element(confirmBox,'p','This clears chat history and source shortcuts. Local files remain in My sources.');
   button(confirmBox,'Clear history',()=>{chats=[];sessionStorage.removeItem('tutorChats');switchTo(fresh())},null,'primary');
  },null,'item danger');
 };
 $('help').onclick=()=>{
  const box=modal('Help & tips');
- for(const line of ['Drop a text-based PDF here or choose Add PDF. For Drive, configure the service account and folder on the server, then sync.','Ask a specific question. Each question is answered independently. Selecting another source starts a new conversation.','Enter sends your question. Shift + Enter adds a line. Press ⌘ K or Ctrl + K to search chats.'])element(box,'p',line);
+ for(const line of ['Drop PDFs or TXT files here, or choose Add files. My sources lets you filter files and choose passage search. Without a source, questions use sample notes on fluids.','Ask a specific question. Each question is answered independently. Selecting another source starts a new conversation.','Enter sends your question. Shift + Enter adds a line. Press ⌘ K or Ctrl + K to search chats.'])element(box,'p',line);
 };
 $('q').value=current.draft||'';render();
 

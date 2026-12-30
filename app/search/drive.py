@@ -88,10 +88,17 @@ def retrieve(docs, query, folder=None, file_name=None, *, local=False):
         return []
     vectors = np.asarray([r.pop("embedding") for r in rows], dtype="float32")
     q = llm.embed([query], is_query=True)
-    if local or os.getenv("SEARCH_BACKEND", "faiss") == "numpy":
+    faiss = None
+    if os.getenv("SEARCH_BACKEND", "faiss") != "numpy":
+        try:
+            import faiss
+        except ImportError:
+            # Keep the small personal Picker usable on Python builds without FAISS wheels.
+            if not local:
+                raise
+    if faiss is None:
         scores = vectors @ q[0]
     else:
-        import faiss
         index = faiss.IndexFlatIP(vectors.shape[1])
         index.add(vectors)
         distances, ids = index.search(q, len(rows))

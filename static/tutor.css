@@ -120,3 +120,11 @@ h2{font-size:27px;letter-spacing:-1px}
 #content .driveList input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent)}
 .drivePanel:first-child{border:0;margin:0 0 18px;padding:0}
 .drivePanel li{font-size:13px}
+
+.bookRow,.bookMode{display:flex;align-items:center;gap:8px}
+.bookRow label{flex:1;min-width:0}
+#content .bookMode input{margin:0;width:18px;height:18px;accent-color:var(--accent)}
+.bookMode{margin:12px 0;cursor:pointer}
+.message details{font-size:.93em;margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--side);overflow-wrap:anywhere}
+.message summary{font-weight:700;cursor:pointer}
+.message details p{margin:.5em 0 0}

@@ -2,7 +2,7 @@ import os
 import tempfile
 import uuid
 import httpx
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -23,6 +23,7 @@ def model_error(request, error):
     return JSONResponse({"detail": message}, status_code=503)
 
 
+@app.get("/drive", include_in_schema=False)
 @app.get("/")
 def home():
     return FileResponse("static/index.html")
@@ -113,4 +114,37 @@ def quiz(body: QuizRequest):
     questions = make_quiz(passages)
     if not questions:
         raise HTTPException(422, "Try a longer English passage with complete sentences.")
+    return {"questions": questions}
+
+
+class Passage(BaseModel):
+    file_name: str = Field(min_length=1, max_length=500)
+    page: int = Field(ge=1)
+    chunk_text: str = Field(min_length=1, max_length=2000)
+
+
+class LibraryQuestion(ChatRequest):
+    topicId: str = "local"
+    passages: list[Passage] = Field(min_length=1, max_length=5)
+
+
+@app.post("/library-answer")
+def library_answer(body: LibraryQuestion):
+    from app.search.drive import answer
+    result = answer([p.model_dump() for p in body.passages], body.question)
+    if result["sources"] and IMAGES:
+        try:
+            result["image"] = images.pick_image(
+                body.question, {**result, "grounded": True}, IMAGES, images.build_index(IMAGES))
+        except httpx.HTTPError:
+            result["image"] = None
+    return result
+
+
+@app.post("/library-quiz")
+def library_quiz(passages: list[Passage] = Body(min_length=1, max_length=100)):
+    from app.processing.quiz import make_quiz
+    questions = make_quiz((p.chunk_text, f"{p.file_name} · p. {p.page}") for p in passages)
+    if not questions:
+        raise HTTPException(422, "Choose longer notes with complete sentences for a quiz.")
     return {"questions": questions}

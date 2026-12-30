@@ -53,6 +53,31 @@ class Sample:
         return self.content[item["id"]]
 
 
+def check_fixture(index, result, changed):
+    """Verify retrieved evidence, not the wording of a generative answer."""
+    sop = "SOP-SEC-014.txt" if changed else "IT_Security_SOP.txt"
+    expected = [
+        ("Refund_Policy.pdf", "10 days" if changed else "14 days"),
+        ("Compliance_Policy", "INR 2,000"),
+        None if changed else ("Leave_Policy", "Intern 6 4 4"),
+        ("Travel_Expense_Policy.pdf", "G7, Tier 2: hotel INR 6400"),
+        (sop, "within 2 hours"),
+        (sop, "SOP-SEC-014"),
+        ("Employee_Handbook.pdf", "INR 25,000"),
+        None,  # Image-only vendor agreement requires OCR.
+        ("Supplier_Email.txt", "Tuesday and Friday"),
+        None,  # Restricted folder
+        None,  # Absent policy
+    ][index]
+    if expected is None:
+        assert not result["sources"] and not result["passages"], index
+    else:
+        source, fact = expected
+        assert source in result["sources"], index
+        assert any(p["file_name"] == source and fact in p["chunk_text"]
+                   for p in result["passages"]), (index, fact)
+
+
 def run(path):
     sample = Sample(path)
     questions = [s[2:] for s in sample.archive.read("nimbus_sample_data/README.txt").decode().splitlines()
@@ -68,10 +93,13 @@ def run(path):
             if phase == "repeat":
                 assert response.json()["embedded_chunks"] == 0
                 continue
-            for query in questions:
-                reply = client.post("/ask", json={"query": query})
+            assert len(questions) == 11
+            for index, query in enumerate(questions):
+                reply = client.post("/ask", json={"query": query, "include_passages": True})
                 reply.raise_for_status()
                 result = reply.json()
+                if config.FAKE_MODELS:
+                    check_fixture(index, result, sample.changed)
                 print(query, result["sources"], result["answer"][:440])
                 assert "365 days" not in result["answer"]
                 if query == questions[0]:

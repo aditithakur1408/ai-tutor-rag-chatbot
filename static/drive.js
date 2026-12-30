@@ -2,25 +2,28 @@ const driveScope=source=>({selection:source.selection,doc_ids:source.docIds});
 const pickerTypes=['application/pdf','text/plain','application/vnd.google-apps.document'];
 const googleScope='https://www.googleapis.com/auth/drive.file';
 
-function useDrive(files,selection){
+function useDrive(files,selection,available=files){
  $('modal').close();status();
  const name=files.length===1?files[0].name:files.length+' Drive files';
- setSource({drive:true,name,selection,docIds:files.map(f=>f.id)});
+ setSource({drive:true,name,selection,available:available.map(({id,name})=>({id,name})),docIds:files.map(f=>f.id)});
 }
 
-async function chooseIndexed(){
- const box=modal('Select synced files');
+async function chooseIndexed(previous=null){
+ const box=modal(previous?.selection?'Choose imported files':'Select synced files');
  const note=element(box,'p','Loading synced documents…');
  try{
-  const res=await fetch('/drive-files',{cache:'no-store'});
-  const files=await res.json();
-  if(!res.ok)throw Error(files.detail);
+  let files=previous?.available;
+  if(!previous?.selection){
+   const res=await fetch('/drive-files',{cache:'no-store'});
+   files=await res.json();
+   if(!res.ok)throw Error(files.detail);
+  }
   if(!note.isConnected)return;
   note.textContent='Chat and Bloom Quiz will use only the files you check.';
   const filter=element(box,'input','');filter.placeholder='Filter by file or folder';
-  const list=element(box,'div','','driveList'),chosen=new Set();
-  const submit=button(box,'Choose files',()=>useDrive(files.filter(f=>chosen.has(f.id))),'drive','primary');
-  submit.disabled=true;
+  const list=element(box,'div','','driveList'),chosen=new Set(previous?.docIds||[]);
+  const submit=button(box,'Choose files',()=>useDrive(files.filter(f=>chosen.has(f.id)),previous?.selection,files),'drive','primary');
+  submit.disabled=!chosen.size;
   const update=()=>{
    list.replaceChildren();
    for(const f of files){
@@ -75,7 +78,7 @@ async function importPicked(files,token){
    form.append('files',blob.slice(0,blob.size,doc?'text/plain':f.mimeType),f.name);
   }
   status('Indexing your selection…');
-  const result=await call('/drive-selection',form);
+  const result=await call('/sync-drive',form);
   useDrive(files,result.selection);
  }catch(e){status(e.message)}finally{lock(false)}
 }

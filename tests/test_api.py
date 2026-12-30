@@ -56,3 +56,19 @@ def test_quiz():
         assert q["prompt"].replace("____", q["answer"]).lower() == q["explanation"].lower()
     assert client.post("/quiz", json={}).status_code == 422
     assert client.post("/quiz", json={"drive": True, "topicId": topic}).status_code == 422
+
+
+def test_library_workflow():
+    assert 'library.js' in client.get('/drive').text
+    assert 'javascript' in client.get('/static/vendor/pdfjs/pdf.min.mjs').headers['content-type']
+    passage = dict(file_name='notes.pdf', page=3, chunk_text=(
+        'Viscosity measures how much a fluid resists flow. '
+        'Pressure increases with depth in a stationary liquid. '
+        'Heating honey makes it much easier to pour.'))
+    query = dict(question='What is viscosity?', passages=[passage])
+    result = client.post('/library-answer', json=query).json()
+    assert result['sources'] == ['notes.pdf']
+    quiz = client.post('/library-quiz', json=[passage]).json()['questions']
+    assert quiz and all(q['ref'] == 'notes.pdf · p. 3' for q in quiz)
+    assert client.post('/library-answer', json=dict(query, passages=[])).status_code == 422
+    assert client.post('/library-quiz', json=[dict(passage, page=0)]).status_code == 422

@@ -70,7 +70,7 @@ async function play(){
  const source=current.source;
  loading=true;
  try{
-  const items=source?(await call('/quiz',source.drive?{drive:true,...driveScope(source)}:{topicId:source.id})).questions:
+  const items=source?.local?await libraryQuiz(source):source?(await call('/quiz',source.drive?{drive:true,...driveScope(source)}:{topicId:source.id})).questions:
     shuffled(demo).slice(0,5).map(([prompt,answer,b,c,explanation])=>({prompt,answer,options:[answer,b,c],explanation,ref:'Starter mix'}));
   if(!$('modal').open||$('heading').textContent!=='Bloom Quiz')return;
   round={source:current.source,items,queue:[...items],solved:0,streak:0,first:0,attempts:0,kind:stats.flowers%6,name:source?.name||'Starter mix'};

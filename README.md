@@ -2,9 +2,17 @@
 
 [Watch the AI Tutor demo (MP4, 53 seconds)](https://raw.githubusercontent.com/aditithakur1408/ai-tutor-rag-chatbot/main/AI-Tutor-Walkthrough.mp4)
 
-The walkthrough shows the local multi-file version using sample documents, page references, passage search and Bloom Quiz.
+The walkthrough shows how to search multiple files, check page references and play Bloom Quiz.
 
-A single-user FastAPI service for searching a shared Drive folder. The original PDF tutor stays available at `/`. Use `/docs` for Drive sync and questions.
+AI Tutor is a single-user FastAPI app for studying local files and Google Drive documents. Open `/` for the tutor, `/drive` for My sources or `/docs` for API details.
+
+## Studying with files
+
+Use **Add files** or drag in PDFs and UTF-8 text files (100 MB each). The browser extracts text using the bundled PDF.js reader and stores it in the current tab. Scans need OCR first. Large files may require reimport after a refresh. My sources filters by filename and controls which files are searched. Removing a local file leaves earlier answers in history.
+
+Local search ranks passages by query word overlap. Passage-only mode searches in the browser. AI mode sends up to five matching passages to the server for an answer and falls back to excerpts when the model is unavailable. Bloom Quiz sends up to 100 excerpts to the server. With no active source, chat uses sample fluid mechanics notes. The original single-PDF embedding API remains available separately.
+
+Google Drive uses its own selection and embedding search. Click an active group of newly imported Drive files to narrow it to a subset while the server session is active. Local and Drive selections are separate.
 
 ## Local setup
 
@@ -52,7 +60,7 @@ FAKE_MODELS=1 SEARCH_BACKEND=numpy python -m scripts.nimbus ../nimbus_sample_dat
 python -m scripts.nimbus ../nimbus_sample_data.zip
 ```
 
-The archive runner uses a temporary index, reads DOCX XML locally to simulate Docs export, runs all 11 questions before and after changes, and checks the refund window. The offline run uses hashed test vectors, NumPy and verbatim excerpts. It does not measure LLM quality or exercise Google authentication.
+The archive runner uses a temporary index, reads DOCX XML locally to simulate Docs export, runs all 11 questions before and after changes, and checks the refund window. The offline run uses hashed test vectors, NumPy and verbatim excerpts. It asserts the expected file and supporting text or absence of results for each of the 22 cases. The scanned vendor agreement needs OCR, so the payment question returns no evidence. It does not measure LLM quality or exercise Google authentication.
 
 | Offline run | Indexed | Reused | Removed | Newly embedded chunks |
 | --- | ---: | ---: | ---: | ---: |
@@ -114,13 +122,7 @@ The system prompt is `SYSTEM` in `app/rag.py`. User template:
 Errors: 400 bad file or id, 404 unknown topic, 413 too large, 422 no text or bad question, 503 model unavailable.
 
 ### Evaluation
-Run `python -m scripts.eval Sound.pdf` and record real results here.
-
-| Setting | Chunks | Answer gating | Image accuracy |
-|---|---|---|---|
-| 80 words | | | |
-| 140 words | | | |
-| 250 words | | | |
+For a separate single-PDF evaluation, run `python -m scripts.eval Sound.pdf` with your own textbook.
 
 ### Limitations
 No OCR, no follow-up memory, English only. The injection filter is a simple pattern and can be bypassed.
@@ -136,4 +138,4 @@ For a personal account, enable Google Picker API and Google Drive API in one Goo
     export GOOGLE_PICKER_BROWSER_KEY="YOUR_RESTRICTED_BROWSER_KEY"
     .venv/bin/python -m uvicorn app.main:app --reload
 
-The configuration endpoint exposes these three browser values. Never supply a client secret or service account key here. Choose Google Drive → Choose files from Drive. The browser requests drive.file access, exports Google Docs to text and sends selected content to the local server. Up to ten files per selection, 20 MiB each. These copies use NumPy search in a single-worker memory cache. They expire after two hours, eight newer selections, or a server restart. Expired entries are pruned on access. Reselect edited files to refresh them. Chats can still contain previous responses until cleared.
+The configuration endpoint exposes these three browser values. Never supply a client secret or service account key here. Choose Google Drive → Choose files from Drive. The browser requests drive.file access, exports Google Docs to text and sends selected content to the local server. Up to ten files per selection, 20 MiB each. The browser posts selected files and metadata to `POST /sync-drive` as multipart form data. These copies use a single-worker memory cache with FAISS search and a NumPy fallback when FAISS is unavailable. Calling the same endpoint without a body syncs the configured service account folder. They expire after two hours, eight newer selections, or a server restart. Expired entries are pruned on access. Reselect edited files to refresh them. Chats can still contain previous responses until cleared.

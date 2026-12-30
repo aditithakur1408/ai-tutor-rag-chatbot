@@ -8,6 +8,7 @@
 <script src="/static/tutor.js" defer></script>
 <script src="/static/drive.js" defer></script>
 <link rel="stylesheet" href="/static/bloom.css">
+<script src="/static/library.js" defer></script>
 <script src="/static/bloom.js" defer></script>
 
 </head>
@@ -29,11 +30,11 @@
       <p id="intro">Bring your notes. I’ll help you make sense of them.</p>
     </div>
     <form id="composer">
-      <div id="active" hidden><span id="source" data-i="file"></span><button type="button" class="icon" id="remove" aria-label="Remove source" data-i="x"></button></div>
+      <div id="active" hidden><button id="source" type="button" data-i="file" title="Choose sources"></button><button type="button" class="icon" id="remove" aria-label="Remove source" data-i="x"></button></div>
       <textarea rows="2" maxlength="500" id="q" aria-label="Your question" placeholder="What’s on your mind?"></textarea>
       <div class="actions">
-        <input type="file" id="file" accept=".pdf,application/pdf" hidden>
-        <button type="button" id="up" data-i="clip">Add PDF</button>
+        <input type="file" id="file" accept=".pdf,.txt,application/pdf,text/plain" multiple hidden>
+        <button type="button" id="up" data-i="clip">Add files</button>
         <button type="button" id="drive" data-i="drive">Google Drive</button>
         <button class="icon" type="submit" id="send" aria-label="Send question" data-i="arrow"></button>
       </div>

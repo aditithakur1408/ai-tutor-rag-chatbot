@@ -101,15 +101,21 @@ def test_indexed_selection(client):
     assert api.post("/ask", json={"query": "Refund", "doc_ids": []}).status_code == 422
 
 
-def test_browser_import(client):
+@pytest.mark.parametrize("route", ["/drive-selection", "/sync-drive"])
+def test_browser_import(client, route):
     api, source = client
     data = {"metadata": '[{"id":"one","name":"Returns"},{"id":"two","name":"Memo"}]'}
-    response = api.post("/drive-selection", data=data, files=[
+    response = api.post(route, data=data, files=[
         ("files", ("Returns", b"Customers may request a refund within fourteen days of delivery. Products must remain unopened in their original packaging.", TEXT)),
         ("files", ("Memo", b"Employees should submit their travel expenses within seven working days.", TEXT))])
     assert response.json()["indexed"] == 2
     scope = {"selection": response.json()["selection"], "doc_ids": ["one"]}
     assert api.post("/ask", json={**scope, "query": "Refund"}).json()["sources"] == ["Returns"]
+    result = api.post("/ask", json={**scope, "query": "Refund", "include_passages": True}).json()
+    passage, = result["passages"]
+    assert set(passage) == {"file_name", "page", "chunk_text"}
+    assert passage["page"] == 1 and passage["file_name"] == "Returns"
+    assert "fourteen days" in passage["chunk_text"]
     assert api.post("/ask", json={**scope, "query": "Travel expenses"}).json() == REFUSAL
     quiz = api.post("/quiz", json={**scope, "drive": True}).json()["questions"]
     assert quiz and all(q["ref"].startswith("Returns") for q in quiz)

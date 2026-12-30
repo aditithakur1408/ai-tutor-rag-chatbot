@@ -2,9 +2,9 @@ import logging
 import os
 from threading import Lock
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import Field, ConfigDict
-from app.api.selections import Scope, selected
+from app.api.selections import Scope, selected, import_selection
 
 from app.connectors.drive import Drive
 from app.search.drive import sync, load, retrieve, answer
@@ -15,6 +15,7 @@ sync_lock = Lock()
 
 class Question(Scope):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    include_passages: bool = False
     query: str = Field(min_length=2, max_length=500)
     folder: str | None = None
     file_name: str | None = None
@@ -52,7 +53,12 @@ def drive_status():
 
 
 @router.post("/sync-drive")
-def sync_drive():
+def sync_drive(files: list[UploadFile] | None = File(None), metadata: str | None = Form(None)):
+    """Sync a shared folder, or index an explicit Google Picker multipart selection."""
+    if files is not None or metadata is not None:
+        if not files or not metadata:
+            raise HTTPException(422, "Provide both files and Drive metadata.")
+        return import_selection(files, metadata)
     if not sync_lock.acquire(blocking=False):
         raise HTTPException(409, "Sync already running")
     try:
@@ -99,4 +105,9 @@ def ask(body: Question):
         rows = retrieve(docs, body.query, body.folder, body.file_name, local=bool(body.selection))
     except ImportError as exc:
         raise HTTPException(503, "Install faiss-cpu or set SEARCH_BACKEND=numpy.") from exc
-    return answer(rows, body.query)
+    result = answer(rows, body.query)
+    if body.include_passages:
+        return {**result, "passages": [
+            {key: row[key] for key in ("file_name", "page", "chunk_text")} for row in rows
+        ]}
+    return result
